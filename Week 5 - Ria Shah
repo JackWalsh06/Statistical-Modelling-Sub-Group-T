@@ -1,0 +1,38 @@
+#using week 4 binomial regression model
+#import the data set
+players <- read.table("league_players(in).csv", header = T, sep=",")
+#we need the players dataset to carry out our analysis. We do not need the matches dataset for this model
+#refit week 4 model
+injured_fittedmodel <- glm(injured ~ minutes_played,
+                           data = players, family = binomial)
+summary(injured_fittedmodel)
+#we are just recreating the same model from week 4 so that we can investigate residuals and diagnostics
+#plot the deviance and pearson residuals 
+par(mfrow=c(1,2))
+#divides the plotting window into 1 row and 2 columns
+#allowing us to display both residual plots 
+plot(fitted(injured_fittedmodel),
+     resid(injured_fittedmodel, type = "deviance"),
+#calculates the deviance residuals for each player and places them on an axis
+     xlab = "Fitted", ylab = "Deviance Residual",
+     main = "Linear fit")
+#labels the axes and gives the graph a title
+#linear fit refers to minutes played being included as a linear term onthe log odds scale
+par(mfrow=c(1,1))
+#now we calculate pearson residual plot
+plot(fitted(injured_fittedmodel),
+     resid(injured_fittedmodel, type = "pearson"),
+     xlab = "Fitted", ylab="Pearson Residual",
+     main = "Linear fit")
+par(mfrow=c(1,1))
+#returns the plotting window to displaying one graph at a time
+#because the response variable is binary, we expect two seperate curves in the residual plots
+#now producing a binned residual plot
+install.packages("arm")
+library(arm)
+binnedplot (x = fitted(injured_fittedmodel),
+            y = resid(injured_fittedmodel),
+            xlab = "Fitted probability")
+#instead of plotting every individual residual separately, it groups observations with similar fitted probabilities
+#into bins
+#then plots the average residual against the average fitted probability for each bin
