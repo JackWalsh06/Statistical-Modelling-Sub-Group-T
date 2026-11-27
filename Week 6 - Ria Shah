@@ -1,0 +1,49 @@
+#import the matches dataset
+matches<- read.table ("ashford_matches(in).csv", header = T, sep = ",")
+#plot the observed data 
+plot(matches$opponent_rank, matches$goals_scored)
+#we want to visually investigate whether there is a relationship between opponent rank and the number
+#of goals scored before fitting our model
+#fit a poisson regression model
+goalsLog.glm <- glm(goals_scored ~ opponent_rank,
+                    family = poisson, data = matches)
+summary(goalsLog.glm)
+#Interpret the coefficient 
+exp(summary(goalsLog.glm)$coef[2,1])
+#Then we carry out a likelihood ratio test
+drop1(goalsLog.glm, test = "Chisq")
+#We then fit a model using the square root link
+goalsSqrt.glm <- glm(goals_scored ~ opponent_rank,
+                     family = poisson(link = "sqrt"),
+                     data = matches)
+summary(goalsSqrt.glm)
+#Then plot standardised deviance residuals
+plot(fitted(goalsLog.glm),
+     rstandard(goalsLog.glm, type = "deviance"),
+     xlab = "Fitted values",
+     ylab = "Standardized deviance residuals",
+     main = "St Deviance Residuals vs Fitted Values")
+abline(h = 0, col = "red", lty = 2)
+#produce a QQ plot
+qqnorm(rstandard(goalsLog.glm, type = "deviance"),
+       main = "QQ-plot of standardized deviance residuals")
+qqline(rstandard(goalsLog.glm, type = "deviance"),
+       col = "red")
+#We then check Cook's distance
+plot (cooks.distance(goalsLog.glm),
+      type = "h",
+      main = "Cook's Distances",
+      xlab = "Observation",
+      ylab= "Cook's Distance")
+abline (h =4/length(goalsLog.glm$fitted.values),
+        col = "red", lty = 2)
+#Check leverage
+plot(hatvalues(goalsLog.glm),
+     rstandard(goalsLog.glm, type = "deviance"),
+     xlab = "Leverage",
+     ylab = "Standardized deviance residuals",
+     main = "Residuals vs Leverage")
+abline(h = c(-2, 0, 2), lty = 2)
+abline(v= 2*2/length(goalsLog.glm$fitted.values),
+       col = "red", lty = 2)
+
