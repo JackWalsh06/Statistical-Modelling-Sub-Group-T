@@ -1,0 +1,202 @@
+#Question: training load and injury, and does the link
+#differ for players with different injury histories?
+#import and prepare the data set
+library(arm)
+library (lme4)
+players <- read.table("league_players(in).csv", header = T, sep = ",")
+players$position <- as.factor(players$position)
+players$team <- as.factor(players$team)
+#minutes are in the thousands, so divide by 1000 to help 
+#glmer fit later
+players$minutes_k <- players$minutes_played / 1000
+summary (players)
+#Exploratory analysis
+# week 2 mode: is training load related to minutes played?
+plot(players$training_load, players$minutes_played,
+     xlab = "Training load", ylab = "Minutes played")
+players_fittedmodel <- lm(minutes_played ~ training_load,
+                          data = players)
+summary (players_fittedmodel)
+abline (players_fittedmodel, lwd = 2)
+# explore training load and previous injuries
+table(players$training_load, players$injured)
+table(players$prev_injuries, players$injured)
+table(players$training_load, players$prev_injuries)
+#the first table investigates how many players are injured at each training load
+#the second investigates how many players are injured according to their previous injury history
+#third investigates how many players fall into each combination of training load and previous injury
+#why? we need to check whether some combinations contain very few players as this could affect
+#the reliability of our interaction estimates
+# lot injury outcomes according to injury history
+plot(injured[prev_injuries ==0]~
+       training_load[prev_injuries ==0],
+     data = players, pch=16,
+     xlab = "Training load",
+     ylab ="Injured(1 = yes, 0 = no)")
+points (injured[prev_injuries == 1]~
+          training_load[prev_injuries ==1],
+        data = players, col = "red")
+points (injured[prev_injuries >=2]~
+          training_load[prev_injuries >=2],
+        data = players, col ="blue")
+legend("topleft",
+       c("0 previous injuries", "1 previous injury",
+         "2+ previous injuries"),
+       col = c(1, 2, 4), pch=c(16, 1, 1))
+#Models and model selection
+#fit the initial four models
+m0 <- glm(injured ~1,
+          family = binomial, data = players)
+m1 <- glm(injured ~ training_load,
+          family = binomial, data = players)
+m2 <- glm (injured ~ training_load + prev_injuries,
+           family = binomial, data = players)
+m3 <- glm(injured ~ training_load * prev_injuries,
+          family = binomial, data = players)
+#response variable is injured, which has two possible outcomes:
+# 0 = not injured
+#1 = injured
+#using binomial generalised linear model with a logit link
+#model 0: intercept only model
+#model 1: includes training load as the only explanatory variable
+#model 2: includes both training load and previous injuries
+#model 3: includes interaction between training load and prev injuries
+# * this is same as training load + prev injuries + training load:prev injuries
+#this allows the association between training load and injury to differ depending 
+#on the number of prev injuries
+#compare the 4 models
+summary (m0)
+summary (m1)
+summary (m2)
+summary (m3)
+anova (m0, m1, m2, m3, test = "Chisq")
+#compare AIC values
+AIC(m0, m1, m2, m3)
+#calculate the odds ratio and confidence intervals
+exp(summary(m1)$coef[2,1])
+confint.default(m1)
+confint(m1)
+#include additional explanatory variables
+m4 <- glm(injured ~ training_load * prev_injuries + age + bmi
+          + minutes_played + position,
+          family = binomial, data = players)
+summary (m4)
+drop1 (m4, test = "Chisq")
+#drop1 tests whether removing an individual eligible term significantly worsens
+#the model
+#simplify the model
+m5 <- update (m4, .~. - training_load:prev_injuries)
+summary (m5)
+drop1 (m5, test = "Chisq")
+#modified model 4
+#investigate whether training load should be categorical
+m2f <- glm(injured ~ factor (training_load) + prev_injuries,
+           family = binomial, data = players)
+anova (m2, m2f, test = "Chisq")
+#checking model fit
+#pearsons residuals
+plot(fitted(m2), resid(m2, type = "pearson"),
+     xlab = "Fitted",
+     ylab = "Pearson Residual")
+#binned residual plots
+binnedplot(x = fitted(m2),
+           y = resid(m2),
+           xlab = " Fitted probability")
+binnedplot(x = fitted (m3),
+           y= resid(m3),
+           xlab = "Fitted probability")
+
+#cook's distance
+plot(cooks.distance(m3),
+     type = "h",
+     main = "Cook's distances",
+     xlab = "Observation",
+     ylab = "Cook's Distance")
+abline (h = 4/ length(m3$fitted.values),
+        col = "red", lty = 2)
+#leverage
+plot (hatvalues (m3),
+      rstandard(m3, type ="deviance"),
+      xlab = "leverage",
+      ylab = "standardised deviance residuals",
+      main = "Resdiauls vs Leverage")
+abline(h = c(-2, 0, 2), lty = 2)
+abline (v=2*4/length(m3$fitted.values),
+        col="red", lty = 2)
+# do players in the same team resemble each other?
+g0 <- glmer (injured ~ training_load * prev_injuries +
+               (1 | team),
+             family = binomial, data = players)
+summary(g0)
+AIC(m3, g0)
+ranef(g0)
+#fit a generalised linear mixed model
+g0 <- glmer (injured ~ training_load *prev_injuries +
+               (1 |team),
+             family = binomial, data = players)
+summary (g0)
+AIC(m3, g0)
+ranef (g0)
+#displays the predicted random intercept for each team
+# interception with uncertainty
+# odds ratio and confidence intervals 
+summary(m3)
+exp(summary(m3)$coef[2,1])
+exp(summary(m3)$coef[3,1])
+exp(summary(m3)$coef[4,1])
+confint.default(m3)
+confint(m3)
+exp(confint(m3))
+#plot the fitted probability curves
+load_seq <- seq(min(players$training_load),
+                max(players$training_load),
+                length.out = 100)
+
+pred_data <- expand.grid(training_load = load_seq,
+                         prev_injuries = c(0, 1, 2, 3))
+
+pred_data$pred <- predict(m3,
+                          newdata = pred_data,
+                          type = "response")
+
+plot(pred_data$training_load[pred_data$prev_injuries == 0],
+     pred_data$pred[pred_data$prev_injuries == 0],
+     type = "l", ylim = c(0, 1),
+     xlab = "Training load",
+     ylab = "Fitted probability of injury")
+
+lines(pred_data$training_load[pred_data$prev_injuries == 1],
+      pred_data$pred[pred_data$prev_injuries == 1],
+      col = 2, lty = 2)
+
+lines(pred_data$training_load[pred_data$prev_injuries == 2],
+      pred_data$pred[pred_data$prev_injuries == 2],
+      col = 3, lty = 3)
+
+lines(pred_data$training_load[pred_data$prev_injuries == 3],
+      pred_data$pred[pred_data$prev_injuries == 3],
+      col = 4, lty = 4)
+
+legend("topleft",
+       c("0 previous injuries",
+         "1 previous injury",
+         "2 previous injuries",
+         "3 previous injuries"),
+       col = c(1, 2, 3, 4),
+       lty = c(1, 2, 3, 4))
+
+plot(fitted(m5), resid(m5, type = "pearson"),
+     xlab = "Fitted probability",
+     ylab = "Fitted Residual")
+library(arm)
+binnedplot(x= fitted(m5),
+           y = resid(m5),
+           xlab ="Fitted probability")
+
+plot(cooks.distance(m5),
+     type = "h",
+     main = "Cook's Distance",
+     xlab = "Observation",
+     ylab = "Cook's Distance")
+abline(h = 4/length(m5$fitted.values),
+       col = "red", lty = 2)
